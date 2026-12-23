@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dialect — a compiler for visual identities</title>
+<meta name="description" content="Feed Dialect a set of posters. It extracts the design system underneath them and generates new compositions in the same language.">
+<style>
+  :root {
+    --paper: #f2efe9;
+    --ink: #141414;
+    --red: #d92323;
+    --hairline: #14141433;
+    --muted: #5c5850;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding: 0 clamp(20px, 5vw, 72px) 96px;
+  }
+  ::selection { background: var(--red); color: var(--paper); }
+
+  header {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 20px 0 14px; border-bottom: 3px solid var(--ink);
+    font-size: 11px; letter-spacing: .18em; text-transform: uppercase; font-weight: 600;
+  }
+  header .dot { color: var(--red); }
+
+  .hero { padding: clamp(36px, 7vw, 84px) 0 40px; border-bottom: 1px solid var(--hairline); }
+  .hero h1 {
+    font-size: clamp(64px, 14vw, 168px); line-height: .88; letter-spacing: -.03em;
+    font-weight: 800; text-transform: uppercase;
+  }
+  .hero h1 .red { color: var(--red); }
+  .hero .lede {
+    margin-top: 28px; max-width: 620px; font-size: clamp(17px, 2.2vw, 21px);
+    line-height: 1.45; color: var(--ink);
+  }
+  .hero .lede em { font-style: normal; border-bottom: 3px solid var(--red); }
+
+  section { padding: 44px 0 8px; }
+  .section-head {
+    display: flex; align-items: baseline; gap: 16px; margin-bottom: 24px;
+  }
+  .section-head .no { color: var(--red); font-weight: 800; font-size: 13px; letter-spacing: .1em; }
+  .section-head h2 { font-size: 13px; letter-spacing: .18em; text-transform: uppercase; font-weight: 700; }
+  .section-head .note { margin-left: auto; font-size: 13px; color: var(--muted); text-align: right; }
+
+  .samples {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px;
+  }
+  @media (max-width: 900px) { .samples { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 520px) { .samples { grid-template-columns: repeat(2, 1fr); } }
+  figure canvas, .poster canvas {
+    display: block; width: 100%; height: auto; background: #fff;
+    box-shadow: 0 1px 0 var(--hairline), 0 12px 32px #14141414;
+  }
+  figcaption {
+    margin-top: 8px; font-size: 11px; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--muted); font-weight: 600;
+  }
+
+  .compile-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 28px; }
+  button {
+    font: inherit; cursor: pointer; border: 2px solid var(--ink);
+    background: var(--ink); color: var(--paper);
+    padding: 12px 22px; font-size: 12px; font-weight: 700;
+    letter-spacing: .16em; text-transform: uppercase;
+  }
+  button:hover { background: var(--red); border-color: var(--red); }
+  button.secondary { background: transparent; color: var(--ink); }
+  button.secondary:hover { background: var(--ink); color: var(--paper); }
+  .compile-status { font-size: 13px; color: var(--muted); }
+  .compile-status strong { color: var(--red); }
+
+  .tokens {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 0;
+    border: 1px solid var(--ink); margin-top: 8px;
+  }
+  @media (max-width: 900px) { .tokens { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 520px) { .tokens { grid-template-columns: 1fr; } }
+  .token { padding: 20px; border-right: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); min-height: 150px; }
+  .token h3 { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); margin-bottom: 16px; font-weight: 700; }
+  .token .value { font-size: 40px; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+  .token .value small { font-size: 15px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+  .token .sub { margin-top: 10px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .swatch { width: 52px; }
+  .swatch .chip { height: 52px; border: 1px solid var(--hairline); }
+  .swatch .hex { margin-top: 6px; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; font-weight: 600; }
+
+  .ticks { display: flex; align-items: flex-end; gap: 0; height: 44px; margin-bottom: 4px; }
+  .ticks i { display: block; width: 2px; height: 16px; background: var(--ink); }
+  .ticks i.major { height: 36px; background: var(--red); }
+
+  .scale-line { display: flex; align-items: baseline; gap: 14px; line-height: 1.15; white-space: nowrap; overflow: hidden; }
+  .scale-line .px { font-size: 11px; color: var(--muted); font-weight: 600; min-width: 34px; }
+  .scale-line .aa { font-weight: 800; letter-spacing: -.02em; }
+
+  .align-row { display: grid; grid-template-columns: 56px 1fr 40px; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+  .align-bar { height: 10px; background: #14141414; }
+  .align-bar i { display: block; height: 100%; background: var(--ink); }
+  .align-row.dominant .align-bar i { background: var(--red); }
+  .align-row .pct { text-align: right; color: var(--muted); }
+
+  .controls {
+    display: grid; grid-template-columns: 1.2fr 1.6fr .8fr auto; gap: 20px; align-items: end;
+  }
+  @media (max-width: 900px) { .controls { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 520px) { .controls { grid-template-columns: 1fr; } }
+  label.field { display: block; }
+  label.field span {
+    display: block; font-size: 11px; letter-spacing: .18em; text-transform: uppercase;
+    font-weight: 700; color: var(--muted); margin-bottom: 8px;
+  }
+  input[type="text"], textarea {
+    width: 100%; font: inherit; background: transparent; color: var(--ink);
+    border: 0; border-bottom: 2px solid var(--ink); padding: 8px 2px;
+    border-radius: 0; resize: vertical;
+  }
+  input[type="text"] { font-size: 20px; font-weight: 700; }
+  textarea { font-size: 15px; line-height: 1.45; min-height: 58px; }
+  input:focus, textarea:focus { outline: none; border-bottom-color: var(--red); }
+  .seed-row { display: flex; gap: 10px; align-items: end; }
+  .seed-row input { flex: 1; min-width: 0; }
+  .seed-row button { padding: 10px 14px; }
+
+  .grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-top: 8px;
+  }
+  @media (max-width: 1100px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 760px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 460px) { .grid { grid-template-columns: 1fr; } }
+  .poster { cursor: zoom-in; }
+  .poster canvas { transition: transform .16s ease, box-shadow .16s ease; }
+  .poster:hover canvas, .poster:focus-visible canvas {
+    transform: translateY(-4px);
+    box-shadow: 0 2px 0 var(--red), 0 20px 40px #14141422;
+  }
+  .poster:focus-visible { outline: 2px solid var(--red); outline-offset: 4px; }
+  .poster .meta-line {
+    display: flex; justify-content: space-between; margin-top: 8px;
+    font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--muted); font-weight: 600;
+  }
+
+  footer {
+    margin-top: 80px; padding-top: 18px; border-top: 3px solid var(--ink);
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    font-size: 11px; letter-spacing: .16em; text-transform: uppercase; font-weight: 600; color: var(--muted);
+  }
+
+  .lightbox {
+    position: fixed; inset: 0; background: #141414e8; z-index: 10;
+    display: none; align-items: center; justify-content: center; padding: 24px;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox-inner { max-height: 100%; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .lightbox canvas {
+    max-height: calc(100vh - 150px); max-width: min(92vw, 560px);
+    width: auto; height: auto; background: var(--paper);
+    box-shadow: 0 32px 80px #00000066;
+  }
+  .lightbox-actions { display: flex; gap: 12px; }
+  .lightbox-actions button { border-color: var(--paper); }
+  .lightbox-actions button.secondary { color: var(--paper); }
+  .lightbox-actions button.secondary:hover { background: var(--paper); color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header>
+  <span>Dialect<span class="dot">.</span></span>
+  <span>A compiler for visual identities</span>
+  <span>Est. from six posters</span>
+</header>
+
+<div class="hero">
+  <h1>Same<br>language<span class="red">,</span><br>new sentences</h1>
+  <p class="lede">
+    Every body of design work speaks a dialect — margins it keeps returning to,
+    a type scale it thinks in, colours it trusts. Dialect reads a set of posters,
+    <em>compiles the system underneath them</em>, and generates hundreds of new
+    compositions in that language, with your words in them.
+  </p>
+</div>
+
+<section aria-labelledby="source-heading">
+  <div class="section-head">
+    <span class="no">01</span>
+    <h2 id="source-heading">The source set</h2>
+    <span class="note">Six posters, one exhibition series</span>
+  </div>
+  <div class="samples" id="samples"></div>
+  <div class="compile-row">
+    <button id="compile" type="button">Compile the system</button>
+    <p class="compile-status" id="compile-status">Not compiled yet.</p>
+  </div>
+</section>
+
+<section aria-labelledby="tokens-heading">
+  <div class="section-head">
+    <span class="no">02</span>
+    <h2 id="tokens-heading">Extracted system</h2>
+    <span class="note">Tokens, not templates</span>
+  </div>
+  <div class="tokens" id="tokens"></div>
+</section>
+
+<section aria-labelledby="content-heading">
+  <div class="section-head">
+    <span class="no">03</span>
+    <h2 id="content-heading">Your content</h2>
+    <span class="note">Same seed, same posters — every time</span>
+  </div>
+  <div class="controls">
+    <label class="field">
+      <span>Headline</span>
+      <input type="text" id="headline" value="Spring Open" maxlength="42" autocomplete="off">
+    </label>
+    <label class="field">
+      <span>Body text</span>
+      <textarea id="body" rows="2" maxlength="220">New commissions, open studios and one very long table. Everyone is invited; bring somebody who has never been.</textarea>
+    </label>
+    <label class="field">
+      <span>Seed</span>
+      <span class="seed-row">
+        <input type="text" id="seed" value="dialect-01" autocomplete="off" spellcheck="false">
+        <button class="secondary" id="shuffle" type="button" title="Shuffle the seed">Shuffle</button>
+      </span>
+    </label>
+    <button id="generate" type="button">Generate</button>
+  </div>
+</section>
+
+<section aria-labelledby="output-heading">
+  <div class="section-head">
+    <span class="no">04</span>
+    <h2 id="output-heading">Generated compositions</h2>
+    <span class="note">Click any poster to enlarge and download</span>
+  </div>
+  <div class="grid" id="grid"></div>
+</section>
+
+<footer>
+  <span>Dialect — posters in, system out</span>
+  <span>Palette · spacing · type · alignment</span>
+</footer>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Poster preview">
+  <div class="lightbox-inner">
+    <canvas id="lightbox-canvas" width="900" height="1200"></canvas>
+    <div class="lightbox-actions">
+      <button id="download" type="button">Download PNG</button>
+      <button class="secondary" id="close" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { SAMPLE_POSTERS, extractSystem, generateLayouts } from './src/dialect.js';
+
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------------------
+// Rendering: layout objects -> canvas. Layouts live in a 600x800 space and
+// are scaled to whatever canvas they land on, so a thumbnail and a
+// print-size download are the same drawing.
+// ---------------------------------------------------------------------------
+
+function luminance(hex) {
+  const value = hex.replace('#', '');
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(value.slice(i, i + 2), 16));
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+function wrapText(ctx, text, maxWidth) {
+  const lines = [];
+  for (const paragraph of String(text).split('\n')) {
+    const words = paragraph.split(/\s+/).filter(Boolean);
+    if (!words.length) { lines.push(''); continue; }
+    let line = words[0];
+    for (const word of words.slice(1)) {
+      const candidate = `${line} ${word}`;
+      if (ctx.measureText(candidate).width <= maxWidth) line = candidate;
+      else { lines.push(line); line = word; }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+function drawPattern(ctx, block, scale, ink) {
+  const x = block.x * scale, y = block.y * scale;
+  const w = block.w * scale, h = block.h * scale;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = ink;
+  if (block.pattern === 'dots') {
+    const step = 22 * scale;
+    for (let cy = y + step / 2; cy < y + h; cy += step) {
+      for (let cx = x + step / 2; cx < x + w; cx += step) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3.2 * scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (block.pattern === 'bars') {
+    const step = 26 * scale;
+    for (let bx = x; bx < x + w; bx += step) {
+      ctx.fillRect(bx, y, 9 * scale, h);
+    }
+  } else {
+    ctx.lineWidth = 7 * scale;
+    const step = 30 * scale;
+    for (let offset = -h; offset < w + h; offset += step) {
+      ctx.beginPath();
+      ctx.moveTo(x + offset, y + h);
+      ctx.lineTo(x + offset + h, y);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawLayout(canvas, layout) {
+  const ctx = canvas.getContext('2d');
+  const scale = canvas.width / layout.width;
+  ctx.fillStyle = layout.background;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  for (const block of layout.blocks) {
+    const x = block.x * scale, y = block.y * scale;
+    const w = block.w * scale, h = block.h * scale;
+
+    if (block.kind === 'rule') {
+      ctx.fillStyle = layout.accent;
+      ctx.fillRect(x, y, w, Math.max(1.5, h));
+      continue;
+    }
+    if (block.kind === 'accent') {
+      ctx.fillStyle = layout.accent;
+      if (block.shape === 'circle') {
+        ctx.beginPath();
+        ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(x, y, w, h);
+      }
+      continue;
+    }
+    if (block.kind === 'image') {
+      ctx.fillStyle = layout.accent;
+      ctx.fillRect(x, y, w, h);
+      drawPattern(ctx, block, scale, layout.background);
+      continue;
+    }
+
+    // Text blocks: title, body, caption, meta.
+    const size = (block.size ?? 16) * scale;
+    const isTitle = block.kind === 'title';
+    const isLabel = block.kind === 'caption' || block.kind === 'meta';
+    ctx.fillStyle = block.onAccent
+      ? (luminance(layout.accent) < 0.45 ? '#f2efe9' : '#141414')
+      : block.kind === 'meta' ? layout.accent : layout.foreground;
+    ctx.font = `${isTitle ? 800 : isLabel ? 700 : 400} ${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+    try { ctx.letterSpacing = isLabel ? `${1.6 * scale}px` : isTitle ? `${-0.8 * scale}px` : '0px'; } catch { /* older canvas */ }
+    ctx.textBaseline = 'top';
+
+    const lineHeight = size * (isTitle ? 1.02 : isLabel ? 1.3 : 1.45);
+    const maxLines = Math.max(1, Math.floor((block.h * scale) / lineHeight));
+    const text = isLabel ? String(block.text ?? '').toUpperCase() : String(block.text ?? '');
+    const lines = wrapText(ctx, text, w).slice(0, maxLines);
+    const align = block.align ?? layout.align ?? 'left';
+    ctx.textAlign = align;
+    const textX = align === 'center' ? x + w / 2 : align === 'right' ? x + w : x;
+    lines.forEach((line, i) => ctx.fillText(line, textX, y + i * lineHeight));
+    try { ctx.letterSpacing = '0px'; } catch { /* older canvas */ }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 01 — source posters
+// ---------------------------------------------------------------------------
+
+for (const poster of SAMPLE_POSTERS) {
+  const figure = document.createElement('figure');
+  const canvas = document.createElement('canvas');
+  canvas.width = 300;
+  canvas.height = 400;
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', `Source poster: ${poster.name}`);
+  drawLayout(canvas, poster);
+  const caption = document.createElement('figcaption');
+  caption.textContent = poster.name;
+  figure.append(canvas, caption);
+  $('samples').append(figure);
+}
+
+// ---------------------------------------------------------------------------
+// 02 — compile + tokens
+// ---------------------------------------------------------------------------
+
+let system = null;
+
+function tokenCard(title, inner) {
+  return `<div class="token"><h3>${title}</h3>${inner}</div>`;
+}
+
+function renderTokens(sys) {
+  const swatches = sys.palette.map((colour) => `
+    <div class="swatch">
+      <div class="chip" style="background:${colour}"></div>
+      <div class="hex">${colour}</div>
+    </div>`).join('');
+
+  const ticks = Array.from({ length: 13 }, (_, i) =>
+    `<i class="${i % 4 === 0 ? 'major' : ''}" style="margin-right:${sys.spacingUnit - 2}px"></i>`).join('');
+
+  const scaleLines = [...sys.typeScale.sizes].reverse().slice(0, 4).map((size) => `
+    <div class="scale-line">
+      <span class="px">${size}px</span>
+      <span class="aa" style="font-size:${Math.min(size, 44)}px">Aa</span>
+    </div>`).join('');
+
+  const alignRows = Object.entries(sys.alignment.weights).map(([name, weight]) => `
+    <div class="align-row ${name === sys.alignment.dominant ? 'dominant' : ''}">
+      <span>${name}</span>
+      <span class="align-bar"><i style="width:${Math.round(weight * 100)}%"></i></span>
+      <span class="pct">${Math.round(weight * 100)}%</span>
+    </div>`).join('');
+
+  $('tokens').innerHTML = [
+    tokenCard('Palette', `<div class="swatches">${swatches}</div>
+      <p class="sub">${sys.pairs.length} background / foreground / accent pairings in use.</p>`),
+    tokenCard('Spacing unit', `<div class="ticks">${ticks}</div>
+      <div class="value">${sys.spacingUnit}<small> px</small></div>
+      <p class="sub">Every margin and gap in the set is a multiple of this.</p>`),
+    tokenCard('Margin ratio', `<div class="value">${(sys.marginRatio * 100).toFixed(1)}<small> %</small></div>
+      <p class="sub">Margin as a share of poster width, so it holds at any size.</p>`),
+    tokenCard('Grid &amp; rules', `<div class="value">${sys.columns}<small> columns</small></div>
+      <p class="sub">Rules drawn at ${sys.ruleWeight}px. About ${sys.blocksPerPoster} blocks per poster.</p>`),
+    tokenCard('Type scale', `${scaleLines}
+      <p class="sub">Base ${sys.typeScale.base}px, each step ×${sys.typeScale.ratio}.</p>`),
+    tokenCard('Alignment habits', `${alignRows}
+      <p class="sub">Dominant alignment: <strong>${sys.alignment.dominant}</strong>.</p>`),
+    tokenCard('Block rhythm', `<div class="value">${sys.blocksPerPoster}<small> blocks</small></div>
+      <p class="sub">${Object.entries(sys.blockKinds).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(' · ')}</p>`),
+    tokenCard('Source', `<div class="value">${sys.sourceCount}<small> posters</small></div>
+      <p class="sub">Compiled once. Everything below is generated from these tokens alone.</p>`),
+  ].join('');
+}
+
+function compile() {
+  system = extractSystem(SAMPLE_POSTERS);
+  renderTokens(system);
+  $('compile-status').innerHTML =
+    `Compiled <strong>${system.sourceCount} posters</strong> into ` +
+    `${system.palette.length} colours, a ${system.spacingUnit}px spacing unit ` +
+    `and a ×${system.typeScale.ratio} type scale.`;
+  generate();
+}
+
+// ---------------------------------------------------------------------------
+// 03 + 04 — content in, compositions out
+// ---------------------------------------------------------------------------
+
+let currentLayouts = [];
+let selected = null;
+
+function generate() {
+  if (!system) system = extractSystem(SAMPLE_POSTERS);
+  currentLayouts = generateLayouts(system, {
+    seed: $('seed').value.trim() || 'dialect',
+    count: 12,
+    headline: $('headline').value.trim() || 'Untitled',
+    body: $('body').value.trim(),
+  });
+
+  const grid = $('grid');
+  grid.innerHTML = '';
+  currentLayouts.forEach((layout, index) => {
+    const item = document.createElement('div');
+    item.className = 'poster';
+    item.tabIndex = 0;
+    item.setAttribute('role', 'button');
+    item.setAttribute('aria-label', `Enlarge generated poster ${index + 1}`);
+    const canvas = document.createElement('canvas');
+    canvas.width = 450;
+    canvas.height = 600;
+    drawLayout(canvas, layout);
+    const meta = document.createElement('div');
+    meta.className = 'meta-line';
+    meta.innerHTML = `<span>No. ${String(index + 1).padStart(2, '0')}</span>` +
+      `<span>${layout.align} · ${layout.titleSize}px</span>`;
+    item.append(canvas, meta);
+    const open = () => openLightbox(layout);
+    item.addEventListener('click', open);
+    item.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); }
+    });
+    grid.append(item);
+  });
+}
+
+function openLightbox(layout) {
+  selected = layout;
+  drawLayout($('lightbox-canvas'), layout);
+  $('lightbox').classList.add('open');
+  $('close').focus();
+}
+
+function closeLightbox() {
+  $('lightbox').classList.remove('open');
+  selected = null;
+}
+
+function download() {
+  if (!selected) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1200;
+  canvas.height = 1600;
+  drawLayout(canvas, selected);
+  const link = document.createElement('a');
+  link.download = `dialect-${String(selected.seed).replace(/[^a-z0-9]+/gi, '-')}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+
+$('compile').addEventListener('click', compile);
+$('generate').addEventListener('click', generate);
+$('shuffle').addEventListener('click', () => {
+  const words = ['grid', 'signal', 'margin', 'poster', 'field', 'index', 'room', 'form'];
+  const word = words[Math.floor(Math.random() * words.length)];
+  $('seed').value = `${word}-${String(Math.floor(Math.random() * 900) + 100)}`;
+  generate();
+});
+for (const id of ['headline', 'body', 'seed']) {
+  $(id).addEventListener('input', generate);
+}
+$('close').addEventListener('click', closeLightbox);
+$('download').addEventListener('click', download);
+$('lightbox').addEventListener('click', (event) => {
+  if (event.target === $('lightbox')) closeLightbox();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeLightbox();
+});
+
+// Compile on arrival so the page opens already speaking the dialect.
+compile();
+</script>
+</body>
+</html>

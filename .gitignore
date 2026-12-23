@@ -7,14 +7,16 @@ pnpm-debug.log*
 coverage/
 .nyc_output/
 
-.DS_Store
-*.swp
-*~
+dist/
+tmp/
+*.log
 
 .env
 .env.*
 !.env.example
 
-dist/
-tmp/
-*.log
+.DS_Store
+*.swp
+*~
+
+dist-demo/
